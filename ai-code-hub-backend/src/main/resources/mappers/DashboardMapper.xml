@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.aicodehubbackend.dashboard.mapper.DashboardMapper">
+
+    <resultMap id="DashboardTrendPointMap" type="com.example.aicodehubbackend.dashboard.model.vo.DashboardTrendPointVO">
+        <result property="name" column="stat_date"/>
+        <result property="reuse" column="reuse_count"/>
+        <result property="upload" column="upload_count"/>
+    </resultMap>
+
+    <resultMap id="DashboardHotAssetMap" type="com.example.aicodehubbackend.dashboard.model.vo.DashboardHotAssetVO">
+        <result property="assetId" column="asset_id"/>
+        <result property="assetName" column="asset_name"/>
+        <result property="department" column="department"/>
+        <result property="reuseCount" column="reuse_count"/>
+    </resultMap>
+
+    <select id="countOnlineAssets" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM code_asset
+        WHERE status = 'ONLINE'
+    </select>
+
+    <select id="sumReuseCount" resultType="java.lang.Long">
+        SELECT IFNULL(SUM(reuse_count), 0)
+        FROM asset_feedback_stat
+    </select>
+
+    <select id="sumLikeCount" resultType="java.lang.Long">
+        SELECT IFNULL(SUM(like_count), 0)
+        FROM asset_feedback_stat
+    </select>
+
+    <select id="selectUploadTrend" resultMap="DashboardTrendPointMap">
+        SELECT DATE(created_at) AS stat_date, 0 AS reuse_count, COUNT(*) AS upload_count
+        FROM code_asset
+        WHERE created_at &gt;= DATE_SUB(CURDATE(), INTERVAL #{days} DAY)
+        GROUP BY DATE(created_at)
+        ORDER BY stat_date ASC
+    </select>
+
+    <select id="selectReuseTrend" resultMap="DashboardTrendPointMap">
+        SELECT DATE(created_at) AS stat_date, COUNT(*) AS reuse_count, 0 AS upload_count
+        FROM asset_feedback_record
+        WHERE feedback_type = 'REUSE'
+          AND created_at &gt;= DATE_SUB(CURDATE(), INTERVAL #{days} DAY)
+        GROUP BY DATE(created_at)
+        ORDER BY stat_date ASC
+    </select>
+
+    <select id="selectHotAssets" resultMap="DashboardHotAssetMap">
+        SELECT a.id AS asset_id, a.asset_name, a.department, IFNULL(s.reuse_count, 0) AS reuse_count
+        FROM code_asset a
+        LEFT JOIN asset_feedback_stat s ON s.asset_id = a.id
+        WHERE a.status = 'ONLINE'
+        ORDER BY IFNULL(s.reuse_count, 0) DESC, a.updated_at DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectHotQueries" resultType="java.lang.String">
+        SELECT query_text
+        FROM search_query_stat
+        ORDER BY query_count DESC, updated_at DESC
+        LIMIT #{limit}
+    </select>
+</mapper>

@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.aicodehubbackend.workbench.mapper.WorkBenchMapper">
+
+    <resultMap id="WorkBenchTaskMap" type="com.example.aicodehubbackend.workbench.model.vo.WorkBenchTaskVO">
+        <result property="taskId" column="task_id"/>
+        <result property="taskType" column="task_type"/>
+        <result property="assetId" column="asset_id"/>
+        <result property="assetName" column="asset_name"/>
+        <result property="status" column="status"/>
+        <result property="progress" column="progress"/>
+        <result property="currentStage" column="current_stage"/>
+        <result property="currentStageDesc" column="current_stage_desc"/>
+        <result property="errorMessage" column="error_message"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <resultMap id="WorkBenchAssetMap" type="com.example.aicodehubbackend.workbench.model.vo.WorkBenchAssetVO">
+        <result property="assetId" column="asset_id"/>
+        <result property="assetName" column="asset_name"/>
+        <result property="language" column="language"/>
+        <result property="department" column="department"/>
+        <result property="status" column="status"/>
+        <result property="summary" column="summary"/>
+        <result property="reuseCount" column="reuse_count"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <resultMap id="WorkBenchHotAssetMap" type="com.example.aicodehubbackend.workbench.model.vo.WorkBenchHotAssetVO">
+        <result property="assetId" column="asset_id"/>
+        <result property="assetName" column="asset_name"/>
+        <result property="language" column="language"/>
+        <result property="reuseCount" column="reuse_count"/>
+        <result property="summary" column="summary"/>
+    </resultMap>
+
+    <resultMap id="AssetTagRowMap" type="com.example.aicodehubbackend.workbench.model.vo.AssetTagRow">
+        <result property="assetId" column="asset_id"/>
+        <result property="tagName" column="tag_name"/>
+    </resultMap>
+
+    <sql id="TaskColumns">
+        task_id, task_type, asset_id, asset_name, status, progress, current_stage, current_stage_desc, error_message, created_at, updated_at
+    </sql>
+
+    <select id="countOnlineAssets" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM code_asset
+        WHERE status = 'ONLINE'
+    </select>
+
+    <select id="countAssetsByCreatedBy" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM code_asset
+        WHERE created_by = #{userId}
+    </select>
+
+    <select id="sumReuseCount" resultType="java.lang.Long">
+        SELECT IFNULL(SUM(reuse_count), 0)
+        FROM asset_feedback_stat
+    </select>
+
+    <select id="countRunningTasksByUserId" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM asset_ingest_task
+        WHERE created_by = #{userId}
+          AND status IN ('PENDING', 'PROCESSING')
+    </select>
+
+    <select id="selectRecentTasksByUserId" resultMap="WorkBenchTaskMap">
+        SELECT <include refid="TaskColumns"/>
+        FROM asset_ingest_task
+        WHERE created_by = #{userId}
+        ORDER BY updated_at DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectTasks" resultMap="WorkBenchTaskMap">
+        SELECT <include refid="TaskColumns"/>
+        FROM asset_ingest_task
+        WHERE created_by = #{userId}
+        <if test="status != null and status != ''">
+            AND status = #{status}
+        </if>
+        <if test="taskType != null and taskType != ''">
+            AND task_type = #{taskType}
+        </if>
+        ORDER BY updated_at DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <select id="countTasks" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM asset_ingest_task
+        WHERE created_by = #{userId}
+        <if test="status != null and status != ''">
+            AND status = #{status}
+        </if>
+        <if test="taskType != null and taskType != ''">
+            AND task_type = #{taskType}
+        </if>
+    </select>
+
+    <select id="selectRecentAssets" resultMap="WorkBenchAssetMap">
+        SELECT
+            a.id AS asset_id,
+            a.asset_name,
+            a.language,
+            a.department,
+            a.status,
+            a.summary,
+            IFNULL(s.reuse_count, 0) AS reuse_count,
+            a.updated_at
+        FROM code_asset a
+        LEFT JOIN asset_feedback_stat s ON s.asset_id = a.id
+        <choose>
+            <when test='type == "UPLOADED"'>
+                WHERE a.created_by = #{userId}
+            </when>
+            <when test='type == "REUSED"'>
+                WHERE a.status = 'ONLINE'
+            </when>
+            <otherwise>
+                WHERE a.status IN ('ONLINE', 'PROCESSING')
+            </otherwise>
+        </choose>
+        <choose>
+            <when test='type == "REUSED"'>
+                ORDER BY IFNULL(s.reuse_count, 0) DESC, a.updated_at DESC
+            </when>
+            <otherwise>
+                ORDER BY a.updated_at DESC
+            </otherwise>
+        </choose>
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectHotAssets" resultMap="WorkBenchHotAssetMap">
+        SELECT
+            a.id AS asset_id,
+            a.asset_name,
+            a.language,
+            IFNULL(s.reuse_count, 0) AS reuse_count,
+            a.summary
+        FROM code_asset a
+        LEFT JOIN asset_feedback_stat s ON s.asset_id = a.id
+        WHERE a.status = 'ONLINE'
+        ORDER BY IFNULL(s.reuse_count, 0) DESC, a.updated_at DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectHotQueries" resultType="java.lang.String">
+        SELECT query_text
+        FROM search_query_stat
+        ORDER BY query_count DESC, updated_at DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectTagsByAssetIds" resultMap="AssetTagRowMap">
+        SELECT asset_id, tag_name
+        FROM code_asset_tag
+        WHERE asset_id IN
+        <foreach collection="assetIds" item="assetId" open="(" separator="," close=")">
+            #{assetId}
+        </foreach>
+        ORDER BY id ASC
+    </select>
+</mapper>

@@ -1,0 +1,9 @@
+node_modules/
+target/
+.idea/
+*.log
+dist/
+build/
+.next/
+*.iml
+ai-code-hub-backend/src/main/resources/application.properties

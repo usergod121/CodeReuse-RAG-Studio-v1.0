@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.aicodehubbackend.search.mapper.SearchMapper">
+
+    <resultMap id="SearchAssetRowMap" type="com.example.aicodehubbackend.search.model.vo.SearchAssetRow">
+        <id property="assetId" column="asset_id"/>
+        <result property="assetName" column="asset_name"/>
+        <result property="language" column="language"/>
+        <result property="department" column="department"/>
+        <result property="summary" column="summary"/>
+        <result property="codeContent" column="code_content"/>
+        <result property="reuseCount" column="reuse_count"/>
+    </resultMap>
+
+    <resultMap id="SearchHistoryItemMap" type="com.example.aicodehubbackend.search.model.vo.SearchHistoryItemVO">
+        <result property="query" column="query_text"/>
+        <result property="lastSearchedAt" column="last_searched_at"/>
+    </resultMap>
+
+    <resultMap id="CodeStructureMap" type="com.example.aicodehubbackend.asset.model.vo.CodeStructureNodeVO">
+        <result property="assetId" column="asset_id"/>
+        <result property="nodePath" column="node_path"/>
+        <result property="nodeLevel" column="node_level"/>
+        <result property="nodeType" column="node_type"/>
+        <result property="displayOrder" column="display_order"/>
+    </resultMap>
+
+    <select id="selectAssetsByIds" resultMap="SearchAssetRowMap">
+        SELECT a.id AS asset_id, a.asset_name, a.language, a.department, a.summary, a.code_content,
+               IFNULL(s.reuse_count, 0) AS reuse_count
+        FROM code_asset a
+        LEFT JOIN asset_feedback_stat s ON s.asset_id = a.id
+        WHERE a.status = 'ONLINE'
+          AND a.id IN
+        <foreach collection="assetIds" item="assetId" open="(" separator="," close=")">
+            #{assetId}
+        </foreach>
+    </select>
+
+    <select id="selectTagsByAssetId" resultType="java.lang.String">
+        SELECT tag_name
+        FROM code_asset_tag
+        WHERE asset_id = #{assetId}
+        ORDER BY id ASC
+    </select>
+
+    <select id="selectStructuresByAssetId" resultMap="CodeStructureMap">
+        SELECT asset_id, node_path, node_level, node_type, display_order
+        FROM code_asset_structure
+        WHERE asset_id = #{assetId}
+        ORDER BY display_order ASC, id ASC
+    </select>
+
+    <select id="selectCautionsByAssetId" resultType="java.lang.String">
+        SELECT caution_text
+        FROM code_asset_caution
+        WHERE asset_id = #{assetId}
+        ORDER BY display_order ASC, id ASC
+    </select>
+
+    <insert id="upsertQueryStat">
+        INSERT INTO search_query_stat (query_text, department, query_count)
+        VALUES (#{query}, #{department}, 1)
+        ON DUPLICATE KEY UPDATE query_count = query_count + 1, updated_at = NOW()
+    </insert>
+
+    <insert id="insertSearchHistory">
+        INSERT INTO user_search_history (user_id, query_text)
+        VALUES (#{userId}, #{query})
+    </insert>
+
+    <insert id="insertSearchClick">
+        INSERT INTO search_result_click (user_id, query_text, asset_id, rank_no)
+        VALUES (#{userId}, #{query}, #{assetId}, #{rankNo})
+    </insert>
+
+    <select id="selectSearchHistory" resultMap="SearchHistoryItemMap">
+        SELECT query_text, DATE_FORMAT(MAX(created_at), '%Y-%m-%d %H:%i:%s') AS last_searched_at
+        FROM user_search_history
+        WHERE user_id = #{userId}
+        GROUP BY query_text
+        ORDER BY MAX(created_at) DESC
+        LIMIT #{limit}
+    </select>
+</mapper>

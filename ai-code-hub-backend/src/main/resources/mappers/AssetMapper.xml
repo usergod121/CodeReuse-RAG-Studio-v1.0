@@ -1,0 +1,287 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.aicodehubbackend.asset.mapper.AssetMapper">
+
+    <resultMap id="CodeAssetMap" type="com.example.aicodehubbackend.asset.model.entity.CodeAsset">
+        <id property="id" column="id"/>
+        <result property="assetName" column="asset_name"/>
+        <result property="language" column="language"/>
+        <result property="department" column="department"/>
+        <result property="sourceType" column="source_type"/>
+        <result property="codeContent" column="code_content"/>
+        <result property="summary" column="summary"/>
+        <result property="framework" column="framework"/>
+        <result property="filePath" column="file_path"/>
+        <result property="status" column="status"/>
+        <result property="createdBy" column="created_by"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <resultMap id="AssetTaskMap" type="com.example.aicodehubbackend.asset.model.vo.AssetTaskVO">
+        <result property="taskId" column="task_id"/>
+        <result property="taskType" column="task_type"/>
+        <result property="assetId" column="asset_id"/>
+        <result property="assetName" column="asset_name"/>
+        <result property="language" column="language"/>
+        <result property="ownerName" column="owner_name"/>
+        <result property="status" column="status"/>
+        <result property="progress" column="progress"/>
+        <result property="currentStage" column="current_stage"/>
+        <result property="currentStageDesc" column="current_stage_desc"/>
+        <result property="errorMessage" column="error_message"/>
+        <result property="summary" column="summary"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <resultMap id="AssetDetailMap" type="com.example.aicodehubbackend.asset.model.vo.AssetDetailVO">
+        <result property="assetId" column="asset_id"/>
+        <result property="assetName" column="asset_name"/>
+        <result property="language" column="language"/>
+        <result property="department" column="department"/>
+        <result property="codeContent" column="code_content"/>
+        <result property="summary" column="summary"/>
+        <result property="framework" column="framework"/>
+        <result property="filePath" column="file_path"/>
+        <result property="status" column="status"/>
+        <result property="reuseCount" column="reuse_count"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <resultMap id="AssetFeedbackSummaryMap" type="com.example.aicodehubbackend.asset.model.vo.AssetFeedbackSummaryVO">
+        <result property="assetId" column="asset_id"/>
+        <result property="likeCount" column="like_count"/>
+        <result property="reportCount" column="report_count"/>
+        <result property="reuseCount" column="reuse_count"/>
+        <result property="liked" column="liked"/>
+        <result property="reported" column="reported"/>
+    </resultMap>
+
+    <resultMap id="CodeStructureMap" type="com.example.aicodehubbackend.asset.model.vo.CodeStructureNodeVO">
+        <result property="assetId" column="asset_id"/>
+        <result property="nodePath" column="node_path"/>
+        <result property="nodeLevel" column="node_level"/>
+        <result property="nodeType" column="node_type"/>
+        <result property="displayOrder" column="display_order"/>
+    </resultMap>
+
+    <insert id="insertCodeAsset" parameterType="com.example.aicodehubbackend.asset.model.entity.CodeAsset" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO code_asset (asset_name, language, department, source_type, code_content, summary, framework, file_path, status, created_by)
+        VALUES (#{assetName}, #{language}, #{department}, #{sourceType}, #{codeContent}, #{summary}, #{framework}, #{filePath}, #{status}, #{createdBy})
+    </insert>
+
+    <insert id="insertAssetIngestTask" parameterType="com.example.aicodehubbackend.asset.model.entity.AssetIngestTask">
+        INSERT INTO asset_ingest_task (task_id, task_type, asset_id, asset_name, language, owner_name, status, progress, current_stage, current_stage_desc, summary, created_by)
+        VALUES (#{taskId}, #{taskType}, #{assetId}, #{assetName}, #{language}, #{ownerName}, #{status}, #{progress}, #{currentStage}, #{currentStageDesc}, #{summary}, #{createdBy})
+    </insert>
+
+    <select id="selectCodeAssetById" resultMap="CodeAssetMap">
+        SELECT id, asset_name, language, department, source_type, code_content, summary, framework, file_path, status, created_by, created_at, updated_at
+        FROM code_asset
+        WHERE id = #{assetId}
+        LIMIT 1
+    </select>
+
+    <select id="selectTaskByTaskIdAndUserId" resultMap="AssetTaskMap">
+        SELECT t.task_id, t.task_type, t.asset_id, t.asset_name, t.language, t.owner_name, t.status, t.progress,
+               t.current_stage, t.current_stage_desc, t.error_message, IFNULL(a.summary, t.summary) AS summary,
+               t.created_at, t.updated_at
+        FROM asset_ingest_task t
+        LEFT JOIN code_asset a ON a.id = t.asset_id
+        WHERE t.task_id = #{taskId}
+          AND t.created_by = #{userId}
+        LIMIT 1
+    </select>
+
+    <select id="selectTasksByUserId" resultMap="AssetTaskMap">
+        SELECT t.task_id, t.task_type, t.asset_id, t.asset_name, t.language, t.owner_name, t.status, t.progress,
+               t.current_stage, t.current_stage_desc, t.error_message, IFNULL(a.summary, t.summary) AS summary,
+               t.created_at, t.updated_at
+        FROM asset_ingest_task t
+        LEFT JOIN code_asset a ON a.id = t.asset_id
+        WHERE t.created_by = #{userId}
+        <if test="status != null and status != ''">
+            AND t.status = #{status}
+        </if>
+        ORDER BY t.updated_at DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <select id="countTasksByUserId" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM asset_ingest_task
+        WHERE created_by = #{userId}
+        <if test="status != null and status != ''">
+            AND status = #{status}
+        </if>
+    </select>
+
+    <select id="selectTagsByAssetId" resultType="java.lang.String">
+        SELECT tag_name
+        FROM code_asset_tag
+        WHERE asset_id = #{assetId}
+        ORDER BY id ASC
+    </select>
+
+    <select id="selectStructuresByAssetId" resultMap="CodeStructureMap">
+        SELECT asset_id, node_path, node_level, node_type, display_order
+        FROM code_asset_structure
+        WHERE asset_id = #{assetId}
+        ORDER BY display_order ASC, id ASC
+    </select>
+
+    <select id="selectCautionsByAssetId" resultType="java.lang.String">
+        SELECT caution_text
+        FROM code_asset_caution
+        WHERE asset_id = #{assetId}
+        ORDER BY display_order ASC, id ASC
+    </select>
+
+    <select id="selectAssetDetailByAssetIdAndUserId" resultMap="AssetDetailMap">
+        SELECT a.id AS asset_id, a.asset_name, a.language, a.department, a.code_content, a.summary,
+               a.framework, a.file_path, a.status, IFNULL(s.reuse_count, 0) AS reuse_count,
+               a.created_at, a.updated_at
+        FROM code_asset a
+        LEFT JOIN asset_feedback_stat s ON s.asset_id = a.id
+        WHERE a.id = #{assetId}
+          AND (a.created_by = #{userId} OR a.status = 'ONLINE')
+        LIMIT 1
+    </select>
+
+    <update id="updateTaskStage">
+        UPDATE asset_ingest_task
+        SET status = #{status}, progress = #{progress}, current_stage = #{currentStage}, current_stage_desc = #{currentStageDesc}, updated_at = NOW()
+        WHERE task_id = #{taskId}
+    </update>
+
+    <update id="updateTaskFailed">
+        UPDATE asset_ingest_task
+        SET status = 'FAILED', current_stage = 'FAILED', current_stage_desc = '处理失败', error_message = #{errorMessage}, updated_at = NOW()
+        WHERE task_id = #{taskId}
+    </update>
+
+    <update id="updateCodeAssetParsedResult">
+        UPDATE code_asset
+        SET summary = #{summary}, status = #{status}, updated_at = NOW()
+        WHERE id = #{assetId}
+    </update>
+
+    <update id="updateCodeAssetStatus">
+        UPDATE code_asset
+        SET status = #{status}, updated_at = NOW()
+        WHERE id = #{assetId}
+    </update>
+
+    <delete id="deleteTagsByAssetId">
+        DELETE FROM code_asset_tag WHERE asset_id = #{assetId}
+    </delete>
+
+    <insert id="insertTags">
+        INSERT INTO code_asset_tag (asset_id, tag_name)
+        VALUES
+        <foreach collection="tags" item="tag" separator=",">
+            (#{assetId}, #{tag})
+        </foreach>
+    </insert>
+
+    <delete id="deleteStructuresByAssetId">
+        DELETE FROM code_asset_structure WHERE asset_id = #{assetId}
+    </delete>
+
+    <insert id="insertStructures">
+        INSERT INTO code_asset_structure (asset_id, node_path, node_level, node_type, display_order)
+        VALUES
+        <foreach collection="structures" item="item" separator=",">
+            (#{assetId}, #{item.nodePath}, #{item.nodeLevel}, #{item.nodeType}, #{item.displayOrder})
+        </foreach>
+    </insert>
+
+    <delete id="deleteCautionsByAssetId">
+        DELETE FROM code_asset_caution WHERE asset_id = #{assetId}
+    </delete>
+
+    <insert id="insertCautions">
+        INSERT INTO code_asset_caution (asset_id, caution_text, display_order)
+        VALUES
+        <foreach collection="cautions" item="caution" index="index" separator=",">
+            (#{assetId}, #{caution}, #{index})
+        </foreach>
+    </insert>
+
+    <insert id="ensureAssetFeedbackStat">
+        INSERT INTO asset_feedback_stat (asset_id, like_count, dislike_count, reuse_count, view_count, report_count)
+        VALUES (#{assetId}, 0, 0, 0, 0, 0)
+        ON DUPLICATE KEY UPDATE updated_at = NOW()
+    </insert>
+
+    <insert id="insertAssetFeedbackRecord">
+        INSERT INTO asset_feedback_record (asset_id, user_id, feedback_type, feedback_value)
+        VALUES (#{assetId}, #{userId}, #{feedbackType}, 1)
+    </insert>
+
+    <select id="countAssetFeedbackRecord" resultType="int">
+        SELECT COUNT(*)
+        FROM asset_feedback_record
+        WHERE asset_id = #{assetId}
+          AND user_id = #{userId}
+          AND feedback_type = #{feedbackType}
+    </select>
+
+    <select id="selectAssetFeedbackValue" resultType="java.lang.Integer">
+        SELECT feedback_value
+        FROM asset_feedback_record
+        WHERE asset_id = #{assetId}
+          AND user_id = #{userId}
+          AND feedback_type = #{feedbackType}
+        LIMIT 1
+    </select>
+
+    <update id="updateAssetFeedbackValue">
+        UPDATE asset_feedback_record
+        SET feedback_value = #{feedbackValue}, updated_at = NOW()
+        WHERE asset_id = #{assetId}
+          AND user_id = #{userId}
+          AND feedback_type = #{feedbackType}
+    </update>
+
+    <update id="increaseLikeCount">
+        UPDATE asset_feedback_stat
+        SET like_count = like_count + #{delta}, updated_at = NOW()
+        WHERE asset_id = #{assetId}
+    </update>
+
+    <update id="increaseReportCount">
+        UPDATE asset_feedback_stat
+        SET report_count = report_count + #{delta}, updated_at = NOW()
+        WHERE asset_id = #{assetId}
+    </update>
+
+    <update id="increaseReuseCount">
+        UPDATE asset_feedback_stat
+        SET reuse_count = reuse_count + #{delta}, updated_at = NOW()
+        WHERE asset_id = #{assetId}
+    </update>
+
+    <select id="selectAssetFeedbackSummary" resultMap="AssetFeedbackSummaryMap">
+        SELECT s.asset_id,
+               IFNULL(s.like_count, 0) AS like_count,
+               IFNULL(s.report_count, 0) AS report_count,
+               IFNULL(s.reuse_count, 0) AS reuse_count,
+               EXISTS(
+                   SELECT 1 FROM asset_feedback_record r
+                   WHERE r.asset_id = #{assetId} AND r.user_id = #{userId} AND r.feedback_type = 'LIKE' AND r.feedback_value = 1
+               ) AS liked,
+               EXISTS(
+                   SELECT 1 FROM asset_feedback_record r
+                   WHERE r.asset_id = #{assetId} AND r.user_id = #{userId} AND r.feedback_type = 'REUSE' AND r.feedback_value = 1
+               ) AS reused,
+               false AS reported
+        FROM asset_feedback_stat s
+        WHERE s.asset_id = #{assetId}
+        LIMIT 1
+    </select>
+</mapper>
